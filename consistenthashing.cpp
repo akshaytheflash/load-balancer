@@ -6,9 +6,71 @@ hash<string> h;
 vector<string> servernames;
 vector<int> requestIDs;
 map<string, vector<int>> servertorequest;
+int hashRequestid(int id);
+
 
 const int hashringsize = 10000;
 const int numberofvnodes = 1000;
+
+void rebuildRingAndReassign() {
+    vector<int> serverPositions;
+    for (auto &p : nodes)
+        serverPositions.push_back(p.first);
+    sort(serverPositions.begin(), serverPositions.end());
+
+    servertorequest.clear();
+
+    for (int i = 0; i < requestIDs.size(); i++) {
+        int reqHash = hashRequestid(requestIDs[i]);
+        auto it = lower_bound(serverPositions.begin(), serverPositions.end(), reqHash);
+        int serverPos;
+        if (it == serverPositions.end()) serverPos = serverPositions[0];
+        else serverPos = *it;
+        string assignedServer = nodes[serverPos];
+        servertorequest[assignedServer].push_back(requestIDs[i]);
+    }
+
+    ofstream outFile("results_after_change.txt");
+    for (auto &i : servertorequest) {
+        outFile << i.first + " ";
+        for (int j = 0; j < i.second.size(); j++)
+            outFile << to_string(i.second[j]) + " ";
+        outFile << "\n";
+    }
+    outFile.close();
+    cout << "\nResults updated and sent to results_after_change.txt\n";
+}
+
+void addServer(string newservname) {
+    cout << "\nAdding new server: " << newservname << endl;
+    servernames.push_back(newservname);
+
+    for (int v = 0; v < numberofvnodes; v++) {
+        string vnodeName = newservname + "#" + to_string(v);
+        size_t serverhash = h(vnodeName);
+        int serverloc = serverhash % hashringsize;
+        nodes[serverloc] = newservname;
+    }
+
+    rebuildRingAndReassign();
+}
+
+void deleteServer(string delservname) {
+    cout << "\nRemoving server: " << delservname << endl;
+
+    vector<int> toDelete;
+    for (auto &p : nodes) {
+        if (p.second == delservname)
+            toDelete.push_back(p.first);
+    }
+    for (int pos : toDelete)
+        nodes.erase(pos);
+
+    servernames.erase(remove(servernames.begin(), servernames.end(), delservname), servernames.end());
+
+    rebuildRingAndReassign();
+}
+
 
 int hashRequestid(int id){
     hash<int> h;
@@ -88,4 +150,22 @@ int main() {
     }
     outFile.close();
     cout << "Results dumped to results.txt.";
+
+    char choice;
+    cout<<"\n Do you want to? \n 1. Add Server \n 2. Remove/Crash server";
+    cin>>choice;
+
+    if (choice == '1'){
+        string newservname;
+        cout << "Enter name of the new server.";
+        cin>>newservname;
+        addServer(newservname);
+    }
+    else if (choice == '2'){
+        string delservname;
+        cout << "Enter the server to be deleted.";
+        cin>>delservname;
+        deleteServer(delservname);
+    }
+
 }
